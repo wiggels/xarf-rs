@@ -24,7 +24,6 @@ use std::sync::LazyLock;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use chrono::SecondsFormat;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -107,7 +106,7 @@ pub fn convert_v3_to_v4(
     let contact = extract_contact_info(reporter_info, conversion_warnings)?;
     let evidence = convert_attachments(report, conversion_warnings);
 
-    let now_rfc3339 = chrono::Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
+    let now_rfc3339 = crate::time::now_rfc3339();
 
     let mut out = Map::new();
     out.insert(

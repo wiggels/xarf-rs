@@ -130,6 +130,7 @@ pub mod model;
 mod options;
 pub mod parser;
 pub mod schemas;
+mod time;
 pub mod v3_compat;
 pub mod validator;
 

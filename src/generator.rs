@@ -3,7 +3,6 @@
 use std::fmt;
 use std::str::FromStr;
 
-use chrono::SecondsFormat;
 use md5::Md5;
 use serde_json::{Map, Value, json};
 use sha1::Sha1;
@@ -310,9 +309,7 @@ impl ReportBuilder {
             )])
         })?;
 
-        let timestamp = self
-            .timestamp
-            .unwrap_or_else(|| chrono::Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true));
+        let timestamp = self.timestamp.unwrap_or_else(crate::time::now_rfc3339);
         let report_id = self.report_id.unwrap_or_else(|| Uuid::new_v4().to_string());
         let xarf_version = self
             .xarf_version
