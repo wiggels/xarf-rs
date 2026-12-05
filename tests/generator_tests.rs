@@ -14,7 +14,7 @@ fn reporter() -> Contact {
 
 #[test]
 fn report_builder_auto_fills_metadata() {
-    let result = ReportBuilder::new("messaging", "spam", "192.0.2.1")
+    let report = ReportBuilder::new("messaging", "spam", "192.0.2.1")
         .reporter(reporter())
         .sender(reporter())
         .source_port(25)
@@ -22,8 +22,6 @@ fn report_builder_auto_fills_metadata() {
         .extra("smtp_from", json!("spam@bad.example"))
         .build()
         .expect("ok");
-    assert!(result.errors.is_empty(), "errors: {:?}", result.errors);
-    let report = result.report.expect("typed report");
     assert_eq!(report.xarf_version, SPEC_VERSION);
     assert!(!report.report_id.is_empty());
     assert!(!report.timestamp.is_empty());
@@ -41,8 +39,6 @@ fn report_builder_caller_provided_metadata_wins() {
         .extra("protocol", json!("smtp"))
         .extra("smtp_from", json!("spam@bad.example"))
         .build()
-        .unwrap()
-        .report
         .unwrap();
     assert_eq!(report.xarf_version, "4.0.0");
     assert_eq!(report.report_id, "550e8400-e29b-41d4-a716-446655440000");
@@ -70,8 +66,6 @@ fn report_builder_with_evidence() {
         .extra("smtp_from", json!("x@bad.example"))
         .add_evidence(ev)
         .build()
-        .unwrap()
-        .report
         .unwrap();
     let evidence = report.evidence.unwrap();
     assert_eq!(evidence.len(), 1);
@@ -197,8 +191,6 @@ fn report_builder_tags_round_trip() {
         .extra("smtp_from", json!("spam@bad.example"))
         .tags(vec!["malware:emotet", "campaign:spring"])
         .build()
-        .unwrap()
-        .report
         .unwrap();
     assert_eq!(
         report.tags.unwrap(),
@@ -219,8 +211,6 @@ fn report_builder_internal_field_round_trip() {
         .extra("smtp_from", json!("spam@bad.example"))
         .internal(internal)
         .build()
-        .unwrap()
-        .report
         .unwrap();
     let i = report.internal.unwrap();
     assert_eq!(i.get("ticket").unwrap(), "ABUSE-1");

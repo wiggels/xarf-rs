@@ -97,7 +97,12 @@ jobs:
       - name: Run benchmarks
         # `--output-format bencher` makes criterion emit `test ... bench:` lines
         # that github-action-benchmark understands directly.
-        run: cargo bench --bench xarf -- --output-format bencher | tee output.txt
+        # rust-cache can restore `target/criterion` with its directories but
+        # not its samples; criterion then fails reading the missing baseline.
+        run: |
+          set -o pipefail
+          rm -rf target/criterion
+          cargo bench --bench xarf -- --output-format bencher | tee output.txt
 
       - name: Store result and alert on regression
         uses: benchmark-action/github-action-benchmark@v1

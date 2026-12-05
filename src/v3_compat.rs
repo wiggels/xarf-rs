@@ -1,14 +1,29 @@
-//! XARF v3 compatibility: detect v3 reports and convert them to v4 JSON.
+//! XARF v3 support: recognize v3 reports and convert them to v4.
 //!
-//! Behavioural parity with `xarf-python/xarf/v3_compat.py` and
-//! `xarf-javascript/src/v3-legacy.ts`. Conversion never mutates the input;
-//! it returns a fresh JSON `Value`.
+//! [`crate::parse`] does this on its own. The functions here are for
+//! converting without validating, or for telling the formats apart.
+//!
+//! Conversion follows the reference Python and JavaScript libraries field
+//! for field. v3 types map as follows; anything else is an error.
+//!
+//! | v3 `ReportType` | v4 category / type |
+//! |---|---|
+//! | `Spam` | `messaging` / `spam` |
+//! | `Login-Attack` | `connection` / `login_attack` |
+//! | `Port-Scan` | `connection` / `port_scan` |
+//! | `DDoS` | `connection` / `ddos` |
+//! | `Phishing` | `content` / `phishing` |
+//! | `Malware` | `content` / `malware` |
+//! | `Botnet` | `infrastructure` / `botnet` |
+//! | `Copyright` | `copyright` / `copyright` |
+//!
+//! A converted report gets a fresh `report_id`, `legacy_version: "3"`, and
+//! an `_internal` block recording the original type and conversion time.
 
 use std::sync::LazyLock;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use chrono::SecondsFormat;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -16,7 +31,7 @@ use uuid::Uuid;
 use crate::error::XarfError;
 use crate::generator::SPEC_VERSION;
 
-/// The canonical deprecation message attached to every v3 → v4 conversion.
+/// The warning [`crate::parse`] attaches to every converted v3 report.
 pub fn deprecation_warning() -> &'static str {
     "DEPRECATION WARNING: XARF v3 format detected. \
      The v3 format has been automatically converted to v4. \
@@ -24,9 +39,15 @@ pub fn deprecation_warning() -> &'static str {
      v3 support will be removed in a future major version."
 }
 
-/// Heuristic from the JS/Python reference implementations: a top-level
-/// `Version` string of `"3"`, `"3.0"`, or `"3.0.0"` combined with
-/// `ReporterInfo` and `Report` keys.
+/// Whether `value` is a XARF v3 report: a `Version` of `"3"`, `"3.0"`, or
+/// `"3.0.0"` alongside `ReporterInfo` and `Report`.
+///
+/// ```
+/// use serde_json::json;
+///
+/// assert!(xarf::is_v3_report(&json!({"Version": "3", "ReporterInfo": {}, "Report": {}})));
+/// assert!(!xarf::is_v3_report(&json!({"xarf_version": "4.2.0"})));
+/// ```
 pub fn is_v3_report(value: &Value) -> bool {
     let Some(obj) = value.as_object() else {
         return false;
@@ -38,11 +59,12 @@ pub fn is_v3_report(value: &Value) -> bool {
     version_ok && obj.contains_key("ReporterInfo") && obj.contains_key("Report")
 }
 
-/// Convert a v3-shaped JSON object into a v4 JSON object.
+/// Convert a v3 report to v4 JSON. The result is not validated.
 ///
-/// `conversion_warnings` accumulates non-fatal messages (e.g. "no
-/// ReporterOrg, defaulting to 'Unknown Organization'"). Returns
-/// [`XarfError::V3Conversion`] for unrecoverable problems.
+/// Things that were patched over rather than converted, such as a missing
+/// `ReporterOrg`, are appended to `conversion_warnings`. A report with an
+/// unknown `ReportType`, no source, or no usable reporter email is a
+/// [`XarfError::V3Conversion`].
 pub fn convert_v3_to_v4(
     v3_data: Value,
     conversion_warnings: &mut Vec<String>,
@@ -84,7 +106,7 @@ pub fn convert_v3_to_v4(
     let contact = extract_contact_info(reporter_info, conversion_warnings)?;
     let evidence = convert_attachments(report, conversion_warnings);
 
-    let now_rfc3339 = chrono::Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
+    let now_rfc3339 = crate::time::now_rfc3339();
 
     let mut out = Map::new();
     out.insert(

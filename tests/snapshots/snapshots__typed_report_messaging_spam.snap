@@ -38,23 +38,23 @@ expression: report
   ],
   "description": "Advance fee fraud email (419 scam) impersonating religious figure, claiming inheritance offer of $20.5M USD",
   "_internal": {
-    "source_system": "user_complaint_processor_v2.5",
-    "transmission_id": "manual_report_20240115_001",
-    "parser_confidence": 0.89,
-    "validation_score": 0.91,
+    "custom": {
+      "complaint_category": "419_advance_fee",
+      "complaint_id": "USER-2024-007891",
+      "user_report_method": "web_form"
+    },
     "data_quality_flags": [
       "user_verified",
       "evidence_complete",
       "manual_review_passed"
     ],
-    "response_time_ms": 450,
     "false_positive_probability": 0.08,
+    "parser_confidence": 0.89,
+    "response_time_ms": 450,
     "review_required": true,
-    "custom": {
-      "complaint_id": "USER-2024-007891",
-      "user_report_method": "web_form",
-      "complaint_category": "419_advance_fee"
-    }
+    "source_system": "user_complaint_processor_v2.5",
+    "transmission_id": "manual_report_20240115_001",
+    "validation_score": 0.91
   },
   "protocol": "smtp",
   "smtp_from": "uspisoffice0@gmail.com",

@@ -23,12 +23,13 @@ fn root_namespace_exposes_canonical_types() {
     let _: xarf::ParseOptions;
     let _: xarf::ValidateOptions;
     let _: xarf::ReportBuilder;
+    let _: xarf::Options;
 }
 
 #[test]
 fn doc_example_from_readme_compiles_and_runs() {
     let evidence = xarf::create_evidence("text/plain", b"log line");
-    let result = xarf::ReportBuilder::new("messaging", "spam", "192.0.2.1")
+    let report = xarf::ReportBuilder::new("messaging", "spam", "192.0.2.1")
         .reporter(xarf::Contact::new(
             "Acme",
             "abuse@acme.example",
@@ -45,8 +46,7 @@ fn doc_example_from_readme_compiles_and_runs() {
         .add_evidence(evidence)
         .build()
         .unwrap();
-    assert!(result.errors.is_empty(), "errors: {:?}", result.errors);
-    assert!(result.report.is_some());
+    assert_eq!(report.evidence.unwrap().len(), 1);
 }
 
 #[test]

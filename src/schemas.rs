@@ -1,9 +1,13 @@
-//! Embedded XARF v4 JSON schemas and a lazily-compiled validator registry.
+//! The bundled XARF v4 JSON Schemas and the validators compiled from them.
 //!
-//! The schemas in `schemas/v4/` are bundled into the binary via `include_str!`
-//! so consumers of the crate need no I/O. They are parsed once, into
-//! [`serde_json::Value`]s, and then on-demand compiled into
-//! `jsonschema::Validator` instances keyed by `category/type`.
+//! Most callers never need this module; [`crate::validate`] and
+//! [`crate::parse`] use it for them. It is public for tools that want to
+//! look at the schemas themselves: which types exist, which fields a type
+//! defines, what the spec says about them.
+//!
+//! The schemas are embedded with `include_str!` and parsed on first use.
+//! Validators are compiled on demand, one per report type, and cached for
+//! the life of the process.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, OnceLock};
@@ -116,12 +120,15 @@ impl Retrieve for StaticRetriever {
     }
 }
 
-/// Description + recommendation flag for one field, surfaced by
-/// `show_missing_optional` validation.
-#[derive(Debug, Clone)]
+/// What the schema says about one optional field. Feeds the `info` list
+/// produced under [`crate::Options::show_missing_optional`].
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FieldMeta {
+    /// JSON property name.
     pub name: String,
+    /// The schema's description of the field.
     pub description: String,
+    /// Whether the schema marks the field `x-recommended`.
     pub recommended: bool,
 }
 
@@ -131,24 +138,27 @@ pub struct FieldMeta {
 struct TypeSchemaEntry {
     category: &'static str,
     type_name: &'static str,
+    uri: &'static str,
     parsed: Value,
     /// Field names defined by this type (own + base + core), sorted, for
     /// known-field membership tests during validation.
     known_fields: Box<[String]>,
     /// Optional (i.e. non-required, non-core) fields with description +
-    /// recommendation flag, in schema-declaration order.
+    /// recommendation flag, sorted by name.
     optional_fields: Box<[FieldMeta]>,
+    /// Lazily-compiled validator for just this type (normal mode).
+    validator: OnceLock<Validator>,
+    /// Lazily-compiled validator for just this type (strict mode).
+    validator_strict: OnceLock<Validator>,
 }
 
-/// Parsed schema bodies indexed by `category/type` and by URI. Cheap to clone
-/// (it's behind an `Arc`); compilation is on-demand so we only pay for what we
-/// actually validate against.
+/// Every bundled schema, parsed, plus the validators compiled from them so
+/// far. There is one per process; get it from [`registry`].
 #[derive(Debug)]
 pub struct SchemaRegistry {
     core_schema: Value,
     master_schema: Value,
-    master_schema_strict: Value,
-    /// Property names of the core schema (`xarf_version`, etc), in iteration order.
+    /// Property names of the core schema (`xarf_version`, etc), sorted.
     core_property_names: Box<[String]>,
     /// Required-field names of the core schema.
     core_required: Box<[String]>,
@@ -156,11 +166,10 @@ pub struct SchemaRegistry {
     core_optional: Box<[FieldMeta]>,
     type_schemas: Box<[TypeSchemaEntry]>,
     retriever: StaticRetriever,
-    retriever_strict: StaticRetriever,
-    /// Cached compiled master validator (normal mode). Compiled lazily on
-    /// first use; reused for every subsequent `validate()` / `parse()` call.
-    /// Caching shaves ~2ms off every parse on commodity hardware — most of
-    /// the previous wall-clock cost.
+    /// The same documents with every `x-recommended` property promoted to
+    /// required. Built the first time strict mode is used.
+    retriever_strict: OnceLock<StaticRetriever>,
+    /// Cached compiled master validator (normal mode).
     master_validator: OnceLock<Validator>,
     /// Cached compiled master validator (strict mode).
     master_validator_strict: OnceLock<Validator>,
@@ -175,11 +184,13 @@ impl SchemaRegistry {
         let content_base: Value = serde_json::from_str(CONTENT_BASE_JSON)
             .map_err(|e| XarfError::Schema(format!("content-base parse: {e}")))?;
 
-        let core_property_names: Box<[String]> = core_schema
+        let mut core_property_names: Vec<String> = core_schema
             .get("properties")
             .and_then(Value::as_object)
             .map(|o| o.keys().cloned().collect())
             .unwrap_or_default();
+        core_property_names.sort();
+        let core_property_names = core_property_names.into_boxed_slice();
         let core_required: Box<[String]> = core_schema
             .get("required")
             .and_then(Value::as_array)
@@ -209,36 +220,20 @@ impl SchemaRegistry {
             type_schemas.push(TypeSchemaEntry {
                 category,
                 type_name,
+                uri,
                 parsed,
                 known_fields,
                 optional_fields,
+                validator: OnceLock::new(),
+                validator_strict: OnceLock::new(),
             });
         }
         type_schemas.sort_by(|a, b| (a.category, a.type_name).cmp(&(b.category, b.type_name)));
         let type_schemas = type_schemas.into_boxed_slice();
 
-        // Build strict variants: deep-copy each document and promote any
-        // `x-recommended: true` property into its parent `required` array.
-        let mut master_schema_strict = master_schema.clone();
-        promote_recommended_to_required(&mut master_schema_strict);
-
-        let mut documents_strict: HashMap<String, Value> = documents
-            .iter()
-            .map(|(k, v)| {
-                let mut clone = v.clone();
-                promote_recommended_to_required(&mut clone);
-                (k.clone(), clone)
-            })
-            .collect();
-        // The master schema URI in the strict retriever should also point to
-        // the promoted version (its `if/then` blocks reference type schemas
-        // by URI, which the retriever resolves).
-        documents_strict.insert(MASTER_SCHEMA_URI.to_string(), master_schema_strict.clone());
-
         Ok(Self {
             core_schema,
             master_schema,
-            master_schema_strict,
             core_property_names,
             core_required,
             core_optional,
@@ -246,9 +241,7 @@ impl SchemaRegistry {
             retriever: StaticRetriever {
                 documents: Arc::new(documents),
             },
-            retriever_strict: StaticRetriever {
-                documents: Arc::new(documents_strict),
-            },
+            retriever_strict: OnceLock::new(),
             master_validator: OnceLock::new(),
             master_validator_strict: OnceLock::new(),
         })
@@ -276,12 +269,11 @@ impl SchemaRegistry {
             .map(|i| &self.type_schemas[i])
     }
 
-    /// Borrow the (lazily-compiled, then cached) master validator. The first
-    /// call per `strict` flavour compiles the validator (~2ms on commodity
-    /// hardware); every subsequent call is a pointer dereference.
+    /// Borrow the cached validator for the master schema, which covers every
+    /// type at once. Compiled on the first call for each `strict` setting.
     ///
-    /// The compiled `jsonschema::Validator` is fully thread-safe — concurrent
-    /// `validate()` calls from many tasks share it without contention.
+    /// [`crate::validate`] only uses it for reports whose category/type pair
+    /// is missing or unknown; see [`SchemaRegistry::validator_for`].
     pub fn master_validator(&self, strict: bool) -> Result<&Validator, XarfError> {
         let cell = if strict {
             &self.master_validator_strict
@@ -292,7 +284,7 @@ impl SchemaRegistry {
             return Ok(v);
         }
         let compiled = if strict {
-            self.compile(&self.master_schema_strict, true)?
+            self.compile(self.strict_document(MASTER_SCHEMA_URI)?, true)?
         } else {
             self.compile(&self.master_schema, false)?
         };
@@ -300,6 +292,40 @@ impl SchemaRegistry {
         // in that case discard our value and return the winner's. Either way
         // every caller sees the same compiled validator.
         Ok(cell.get_or_init(|| compiled))
+    }
+
+    /// Borrow the cached validator for a single `(category, type)` pair, or
+    /// `None` when the pair is not defined by the spec.
+    ///
+    /// A type schema already pulls in the core schema, so for a known pair
+    /// this accepts and rejects exactly what the master schema does while
+    /// skipping the master's 32-way `if`/`then` dispatch. It is the
+    /// validator [`crate::validate`] uses on its hot path; the master
+    /// validator only handles reports whose pair is missing or unknown.
+    pub fn validator_for(
+        &self,
+        category: &str,
+        type_name: &str,
+        strict: bool,
+    ) -> Result<Option<&Validator>, XarfError> {
+        let Some(entry) = self.find_entry(category, type_name) else {
+            return Ok(None);
+        };
+        let cell = if strict {
+            &entry.validator_strict
+        } else {
+            &entry.validator
+        };
+        if let Some(v) = cell.get() {
+            return Ok(Some(v));
+        }
+        let compiled = if strict {
+            let schema = self.strict_document(entry.uri)?;
+            self.compile(schema, true)?
+        } else {
+            self.compile(&entry.parsed, false)?
+        };
+        Ok(Some(cell.get_or_init(|| compiled)))
     }
 
     /// Compile a `jsonschema::Validator` for the core schema.
@@ -319,9 +345,37 @@ impl SchemaRegistry {
         self.compile(schema, false).map(Some)
     }
 
+    /// Strict mode validates against copies of the schemas in which every
+    /// property marked `x-recommended` has been added to its parent's
+    /// `required` list, as the spec's implementer's guide prescribes.
+    fn strict_retriever(&self) -> &StaticRetriever {
+        self.retriever_strict.get_or_init(|| {
+            let documents = self
+                .retriever
+                .documents
+                .iter()
+                .map(|(uri, schema)| {
+                    let mut schema = schema.clone();
+                    promote_recommended_to_required(&mut schema);
+                    (uri.clone(), schema)
+                })
+                .collect();
+            StaticRetriever {
+                documents: Arc::new(documents),
+            }
+        })
+    }
+
+    fn strict_document(&self, uri: &str) -> Result<&Value, XarfError> {
+        self.strict_retriever()
+            .documents
+            .get(uri)
+            .ok_or_else(|| XarfError::Schema(format!("no strict schema for {uri}")))
+    }
+
     fn compile(&self, schema: &Value, strict: bool) -> Result<Validator, XarfError> {
         let retriever = if strict {
-            self.retriever_strict.clone()
+            self.strict_retriever().clone()
         } else {
             self.retriever.clone()
         };
@@ -356,14 +410,14 @@ impl SchemaRegistry {
     }
 
     /// Optional/recommended fields declared by the type schema for
-    /// `(category, type)` with description + recommendation flag, in
-    /// schema-declaration order.
+    /// `(category, type)` with description + recommendation flag, sorted by
+    /// name.
     pub fn type_optional_fields(&self, category: &str, type_name: &str) -> Option<&[FieldMeta]> {
         self.find_entry(category, type_name)
             .map(|e| e.optional_fields.as_ref())
     }
 
-    /// Core schema property names, in iteration order.
+    /// Core schema property names, sorted.
     pub fn core_property_names_slice(&self) -> &[String] {
         &self.core_property_names
     }
@@ -379,7 +433,25 @@ impl SchemaRegistry {
     }
 }
 
-/// Process-wide schema registry built lazily on first access.
+/// Compile every validator now instead of on first use.
+///
+/// Validators are otherwise compiled the first time a report of their type
+/// is seen, which adds on the order of a millisecond to that one call. Call
+/// this at startup to pay for all of them up front. Calling it again is
+/// free.
+pub fn warm_up() {
+    let reg = registry();
+    for strict in [false, true] {
+        reg.master_validator(strict)
+            .expect("bundled XARF schemas must compile");
+        for entry in reg.type_schemas.iter() {
+            reg.validator_for(entry.category, entry.type_name, strict)
+                .expect("bundled XARF schemas must compile");
+        }
+    }
+}
+
+/// The process-wide schema registry, built on first access.
 pub fn registry() -> &'static SchemaRegistry {
     static REGISTRY: LazyLock<SchemaRegistry> =
         LazyLock::new(|| SchemaRegistry::build().expect("bundled XARF schemas must parse"));
@@ -563,6 +635,9 @@ fn build_optional_fields(schema: &Value, content_base: &Value) -> Box<[FieldMeta
     let mut out: Vec<FieldMeta> = Vec::new();
     let mut seen: BTreeSet<String> = BTreeSet::new();
     collect_type_optional(schema, content_base, &BTreeSet::new(), &mut out, &mut seen);
+    // Sorted so the order does not depend on whether some other crate in the
+    // build turned on serde_json's `preserve_order`.
+    out.sort_by(|a, b| a.name.cmp(&b.name));
     out.into_boxed_slice()
 }
 

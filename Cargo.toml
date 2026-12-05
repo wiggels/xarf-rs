@@ -1,29 +1,32 @@
 [package]
 name = "xarf-rs"
-version = "0.1.5"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.86"
 description = "XARF v4 (eXtended Abuse Reporting Format) parser, validator, and generator with v3 compatibility"
 license = "MIT"
 repository = "https://github.com/wiggels/xarf-rs"
 readme = "README.md"
+documentation = "https://docs.rs/xarf-rs"
+exclude = [".github/", "deny.toml", "release-plz.toml"]
 keywords = ["xarf", "abuse", "security", "reporting", "spam"]
 categories = ["parsing", "encoding"]
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
-serde_json = { version = "1.0", features = ["preserve_order"] }
+serde_json = "1.0"
 jsonschema = { version = "0.46.4", default-features = false }
 uuid = { version = "1.10", features = ["v4"] }
 sha2 = "0.11.0"
 sha1 = "0.11.0"
 md-5 = "0.11.0"
 base64 = "0.22"
-chrono = { version = "0.4", features = ["serde"] }
 thiserror = "2.0"
 
 [dev-dependencies]
-serde_json = { version = "1.0", features = ["preserve_order"] }
+jsonschema = { version = "0.46.4", default-features = false }
+serde_json = "1.0"
+proptest = { version = "1", default-features = false, features = ["std"] }
 insta = { version = "1.40", features = ["json", "redactions"] }
 static_assertions = "1.1"
 tokio = { version = "1.40", features = ["rt", "rt-multi-thread", "macros", "time"] }

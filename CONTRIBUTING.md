@@ -25,17 +25,19 @@ downstream consumers).
 
 ```txt
 src/
-  lib.rs          Public re-exports; doc landing page.
+  lib.rs          Re-exports and the crate documentation.
+  options.rs      Options (strict, show_missing_optional).
   error.rs        XarfError, ValidationError, ValidationWarning, ValidationInfo.
   model.rs        Report, Contact, Evidence, Category.
-  parser.rs       parse, parse_value, parse_with_options.
-  validator.rs    validate, ValidateOptions, ValidationResult.
-  generator.rs    ReportBuilder, create_report, create_evidence.
+  parser.rs       parse, parse_value, parse_with_options, ParseResult.
+  validator.rs    validate, ValidationResult.
+  generator.rs    ReportBuilder, create_report, HashAlgorithm.
   v3_compat.rs    is_v3_report, convert_v3_to_v4.
-  schemas.rs      Embedded JSON Schemas + lazily-compiled validators.
+  schemas.rs      Embedded JSON Schemas and the validators compiled from them.
 
-tests/            Integration + snapshot + async-compat + perf-budget tests.
-benches/          Criterion regression benchmarks.
+examples/         Runnable programs: lint, build, v3.
+tests/            Integration, snapshot, property, differential, and perf-budget tests.
+benches/          Criterion benchmarks.
 schemas/v4/       Bundled XARF v4 JSON Schemas (included via `include_str!`).
 .github/          CI, release, audit, semver, coverage, dependabot configs.
 ```
@@ -47,9 +49,9 @@ Before opening a PR, run locally:
 ```sh
 cargo fmt --all
 cargo clippy --all-targets -- -D warnings
-cargo test --all-targets --locked
+cargo test --locked                 # includes doctests and the README examples
 cargo test --release --test perf_budgets -- --nocapture
-cargo doc --no-deps --all-features
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
 ```
 
 The same checks run in CI. PRs need every one of them green to merge.
@@ -64,7 +66,8 @@ parses commit messages to generate changelog entries and version bumps, so:
 * `perf: ...` → patch bump, listed under "Performance"
 * `docs: ...` → no version change, listed under "Documentation"
 * `chore: ...` / `ci: ...` → no version change, skipped from changelog
-* Anything with `BREAKING CHANGE:` in the body → major bump
+* `feat!: ...` / `fix!: ...`, or `BREAKING CHANGE:` in the body → breaking;
+  a minor bump while the crate is 0.x
 
 ### Snapshot tests
 
@@ -79,6 +82,31 @@ cargo insta review          # walks each pending snapshot interactively
 ```
 
 The accepted `.snap` files get committed alongside the code change.
+
+### Property and differential tests
+
+`tests/properties.rs` uses [`proptest`](https://proptest-rs.github.io/proptest/)
+to throw arbitrary JSON and corrupted samples at the crate. If it finds a
+failure it writes the case to `tests/properties.proptest-regressions`;
+commit that file with the fix so the case stays covered. To dig harder
+than the default:
+
+```sh
+PROPTEST_CASES=50000 cargo test --release --test properties
+```
+
+`tests/differential.rs` holds `validate` to the verdict of the spec's
+master schema. `validate` does not run the master schema for known types
+(it dispatches to a per-type validator, which is several times faster), so
+any change to that dispatch or to the bundled schemas has to keep this
+test green.
+
+### Documentation
+
+Every public item is documented (`#![warn(missing_docs)]`, and CI builds
+docs with `-D warnings`). Examples in doc comments and in `README.md` are
+compiled and run by `cargo test`, so keep them complete and correct
+rather than marking them `ignore`.
 
 ### Benchmarks
 

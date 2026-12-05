@@ -39,6 +39,9 @@ jobs:
         run: cargo build --all-targets --locked
       - name: cargo test (debug)
         run: cargo test --all-targets --locked
+      # `--all-targets` leaves doctests out. These also run the README.
+      - name: cargo test --doc
+        run: cargo test --doc --locked
       # Perf budgets are wall-clock based — run them in release mode where
       # the budgets were measured. They also pass in debug, but headroom is
       # tighter and CI noise can flake. Restrict the release-mode run to

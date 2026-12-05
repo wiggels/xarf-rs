@@ -7,11 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.1.5](https://github.com/wiggels/xarf-rs/compare/v0.1.4...v0.1.5) - 2026-12-05
+## [0.2.0](https://github.com/wiggels/xarf-rs/compare/v0.1.4...v0.2.0) - 2026-12-05
+
+See "Upgrading from 0.1" in the README. 0.1.5 was tagged in the changelog but
+never published; its dependency updates ship here.
+
+### Added
+
+- [**breaking**] `ReportBuilder::build` returns `Result<Report>`; `build_with_options` keeps warnings and info
+- [**breaking**] `ValidationResult::is_valid()` replaces the `valid` field
+- [**breaking**] `XarfError` is `#[non_exhaustive]`
+- `Report::from_json`, `FromStr for Report`, `ParseResult::into_report`
+- `Options`, shared by parsing, validation, and building
+- `Evidence::new`, `with_hash`, `decode`, `verify`
+- `Category`: `From<&str>`, `FromStr`, `Display`, `ALL`, comparison with `str`
+- `ReportBuilder::extra` takes `impl Into<Value>`; `ReportBuilder::tag`
+- `schemas::warm_up` to compile validators ahead of first use
+- `Display`, `Serialize`, and `Hash` for validation errors, warnings, and info
+
+### Changed
+
+- [**breaking**] JSON output keys are sorted; `serde_json/preserve_order` is no longer enabled
+- Missing properties are named in `ValidationError::field`
+- An unknown type for a category yields a one-line error
+- `#![forbid(unsafe_code)]`
+
+### Fixed
+
+- One requirement level per info message
+
+### Performance
+
+- Validate against the per-type schema: `parse` 2.7x, `validate` 4.5x faster
+- Hand-written `Deserialize for Report`
+- Strict schemas are built on first strict use
 
 ### Dependencies
 
-- Chore(deps)(deps): bump the cargo-patch-and-minor group across 1 directory with 7 updates
+- Remove chrono
+- Bump the cargo-patch-and-minor group
 
 ## [0.1.4](https://github.com/wiggels/xarf-rs/compare/v0.1.3...v0.1.4) - 2026-05-12
 

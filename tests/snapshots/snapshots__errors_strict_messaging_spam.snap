@@ -4,27 +4,27 @@ expression: errors
 ---
 [
   [
-    "",
+    "confidence",
     "\"confidence\" is a required property"
   ],
   [
-    "",
+    "evidence",
     "\"evidence\" is a required property"
   ],
   [
-    "",
+    "evidence_source",
     "\"evidence_source\" is a required property"
   ],
   [
-    "",
+    "message_id",
     "\"message_id\" is a required property"
   ],
   [
-    "",
+    "smtp_to",
     "\"smtp_to\" is a required property"
   ],
   [
-    "",
+    "subject",
     "\"subject\" is a required property"
   ]
 ]
