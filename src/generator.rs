@@ -280,6 +280,11 @@ impl ReportBuilder {
     ///
     /// A report that breaks the schema, or lacks a reporter or sender, is a
     /// [`XarfError::Validation`] listing what is wrong.
+    ///
+    /// A field the schema does not define, such as a misspelled
+    /// [`extra`](Self::extra) key, is only a warning and does not fail the
+    /// build. Use [`build_with_options`](Self::build_with_options) to see
+    /// warnings, or to turn them into errors with [`Options::strict`].
     pub fn build(self) -> Result<Report> {
         self.build_with_options(Options::new())?.into_report()
     }
