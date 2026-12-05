@@ -66,7 +66,12 @@ impl HashAlgorithm {
     /// );
     /// ```
     pub fn hash(self, bytes: &[u8]) -> String {
-        format!("{}:{}", self.prefix(), self.hex_digest(bytes))
+        match self {
+            Self::Sha256 => crate::hex::encode_prefixed("sha256:", &Sha256::digest(bytes)),
+            Self::Sha512 => crate::hex::encode_prefixed("sha512:", &Sha512::digest(bytes)),
+            Self::Sha1 => crate::hex::encode_prefixed("sha1:", &Sha1::digest(bytes)),
+            Self::Md5 => crate::hex::encode_prefixed("md5:", &Md5::digest(bytes)),
+        }
     }
 }
 
