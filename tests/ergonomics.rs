@@ -61,7 +61,7 @@ fn options_builder_matches_struct_literal() {
         }
     );
     const STRICT: Options = Options::new().strict(true);
-    assert!(STRICT.strict);
+    const { assert!(STRICT.strict) };
 }
 
 #[test]

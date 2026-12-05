@@ -138,6 +138,7 @@ pub struct FieldMeta {
 struct TypeSchemaEntry {
     category: &'static str,
     type_name: &'static str,
+    uri: &'static str,
     parsed: Value,
     /// Field names defined by this type (own + base + core), sorted, for
     /// known-field membership tests during validation.
@@ -157,7 +158,6 @@ struct TypeSchemaEntry {
 pub struct SchemaRegistry {
     core_schema: Value,
     master_schema: Value,
-    master_schema_strict: Value,
     /// Property names of the core schema (`xarf_version`, etc), sorted.
     core_property_names: Box<[String]>,
     /// Required-field names of the core schema.
@@ -166,7 +166,9 @@ pub struct SchemaRegistry {
     core_optional: Box<[FieldMeta]>,
     type_schemas: Box<[TypeSchemaEntry]>,
     retriever: StaticRetriever,
-    retriever_strict: StaticRetriever,
+    /// The same documents with every `x-recommended` property promoted to
+    /// required. Built the first time strict mode is used.
+    retriever_strict: OnceLock<StaticRetriever>,
     /// Cached compiled master validator (normal mode).
     master_validator: OnceLock<Validator>,
     /// Cached compiled master validator (strict mode).
@@ -218,6 +220,7 @@ impl SchemaRegistry {
             type_schemas.push(TypeSchemaEntry {
                 category,
                 type_name,
+                uri,
                 parsed,
                 known_fields,
                 optional_fields,
@@ -228,28 +231,9 @@ impl SchemaRegistry {
         type_schemas.sort_by(|a, b| (a.category, a.type_name).cmp(&(b.category, b.type_name)));
         let type_schemas = type_schemas.into_boxed_slice();
 
-        // Build strict variants: deep-copy each document and promote any
-        // `x-recommended: true` property into its parent `required` array.
-        let mut master_schema_strict = master_schema.clone();
-        promote_recommended_to_required(&mut master_schema_strict);
-
-        let mut documents_strict: HashMap<String, Value> = documents
-            .iter()
-            .map(|(k, v)| {
-                let mut clone = v.clone();
-                promote_recommended_to_required(&mut clone);
-                (k.clone(), clone)
-            })
-            .collect();
-        // The master schema URI in the strict retriever should also point to
-        // the promoted version (its `if/then` blocks reference type schemas
-        // by URI, which the retriever resolves).
-        documents_strict.insert(MASTER_SCHEMA_URI.to_string(), master_schema_strict.clone());
-
         Ok(Self {
             core_schema,
             master_schema,
-            master_schema_strict,
             core_property_names,
             core_required,
             core_optional,
@@ -257,9 +241,7 @@ impl SchemaRegistry {
             retriever: StaticRetriever {
                 documents: Arc::new(documents),
             },
-            retriever_strict: StaticRetriever {
-                documents: Arc::new(documents_strict),
-            },
+            retriever_strict: OnceLock::new(),
             master_validator: OnceLock::new(),
             master_validator_strict: OnceLock::new(),
         })
@@ -302,7 +284,7 @@ impl SchemaRegistry {
             return Ok(v);
         }
         let compiled = if strict {
-            self.compile(&self.master_schema_strict, true)?
+            self.compile(self.strict_document(MASTER_SCHEMA_URI)?, true)?
         } else {
             self.compile(&self.master_schema, false)?
         };
@@ -338,12 +320,7 @@ impl SchemaRegistry {
             return Ok(Some(v));
         }
         let compiled = if strict {
-            let uri = entry.parsed.get("$id").and_then(Value::as_str);
-            let schema = uri
-                .and_then(|u| self.retriever_strict.documents.get(u))
-                .ok_or_else(|| {
-                    XarfError::Schema(format!("no strict schema for {category}/{type_name}"))
-                })?;
+            let schema = self.strict_document(entry.uri)?;
             self.compile(schema, true)?
         } else {
             self.compile(&entry.parsed, false)?
@@ -368,9 +345,37 @@ impl SchemaRegistry {
         self.compile(schema, false).map(Some)
     }
 
+    /// Strict mode validates against copies of the schemas in which every
+    /// property marked `x-recommended` has been added to its parent's
+    /// `required` list, as the spec's implementer's guide prescribes.
+    fn strict_retriever(&self) -> &StaticRetriever {
+        self.retriever_strict.get_or_init(|| {
+            let documents = self
+                .retriever
+                .documents
+                .iter()
+                .map(|(uri, schema)| {
+                    let mut schema = schema.clone();
+                    promote_recommended_to_required(&mut schema);
+                    (uri.clone(), schema)
+                })
+                .collect();
+            StaticRetriever {
+                documents: Arc::new(documents),
+            }
+        })
+    }
+
+    fn strict_document(&self, uri: &str) -> Result<&Value, XarfError> {
+        self.strict_retriever()
+            .documents
+            .get(uri)
+            .ok_or_else(|| XarfError::Schema(format!("no strict schema for {uri}")))
+    }
+
     fn compile(&self, schema: &Value, strict: bool) -> Result<Validator, XarfError> {
         let retriever = if strict {
-            self.retriever_strict.clone()
+            self.strict_retriever().clone()
         } else {
             self.retriever.clone()
         };
