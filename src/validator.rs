@@ -44,23 +44,39 @@ pub struct ValidateOptions {
 /// build dynamically. Returns a [`ValidationResult`]; never panics on bad
 /// data.
 pub fn validate(data: &Value, options: ValidateOptions) -> Result<ValidationResult> {
+    let reg = registry();
+    let obj = data.as_object();
+    let field = |name: &str| obj.and_then(|o| o.get(name)).and_then(Value::as_str);
+    let category = field("category").unwrap_or("");
+    let type_name = field("type").unwrap_or("");
+
     // ------------------------------------------------------------------
-    // Step 1 — JSON Schema validation against the (cached) master schema
+    // Step 1 — JSON Schema validation
+    //
+    // A known (category, type) pair goes straight to that type's validator.
+    // Anything else falls back to the master schema, which is what reports
+    // the missing or unknown pair.
     // ------------------------------------------------------------------
-    let validator = registry().master_validator(options.strict)?;
+    let validator = match reg.validator_for(category, type_name, options.strict)? {
+        Some(v) => v,
+        None => reg.master_validator(options.strict)?,
+    };
 
     let mut errors: Vec<ValidationError> = Vec::new();
     let mut seen_errors: BTreeSet<(String, String)> = BTreeSet::new();
-    for err in validator.iter_errors(data) {
-        let field = err
-            .instance_path()
-            .as_str()
-            .trim_start_matches('/')
-            .replace('/', ".");
-        let message = err.to_string();
-        let key = (field.clone(), message.clone());
-        if seen_errors.insert(key) {
-            errors.push(ValidationError::new(field, message));
+    // `is_valid` short-circuits and allocates nothing, so a conforming
+    // report never pays for error collection.
+    if !validator.is_valid(data) {
+        for err in validator.iter_errors(data) {
+            let field = err
+                .instance_path()
+                .as_str()
+                .trim_start_matches('/')
+                .replace('/', ".");
+            let message = err.to_string();
+            if seen_errors.insert((field.clone(), message.clone())) {
+                errors.push(ValidationError::new(field, message));
+            }
         }
     }
 
@@ -68,12 +84,9 @@ pub fn validate(data: &Value, options: ValidateOptions) -> Result<ValidationResu
     // Step 2 — Unknown-field detection (warnings, or errors in strict mode)
     // ------------------------------------------------------------------
     let mut warnings: Vec<ValidationWarning> = Vec::new();
-    let category = data.get("category").and_then(Value::as_str).unwrap_or("");
-    let type_name = data.get("type").and_then(Value::as_str).unwrap_or("");
-
     if !category.is_empty() && !type_name.is_empty() {
-        if let Value::Object(obj) = data {
-            let type_fields = registry().type_known_fields(category, type_name);
+        if let Some(obj) = obj {
+            let type_fields = reg.type_known_fields(category, type_name);
             for key in obj.keys() {
                 if key == "_internal" || is_known_field(key, type_fields) {
                     continue;

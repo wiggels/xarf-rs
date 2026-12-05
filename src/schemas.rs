@@ -138,6 +138,10 @@ struct TypeSchemaEntry {
     /// Optional (i.e. non-required, non-core) fields with description +
     /// recommendation flag, in schema-declaration order.
     optional_fields: Box<[FieldMeta]>,
+    /// Lazily-compiled validator for just this type (normal mode).
+    validator: OnceLock<Validator>,
+    /// Lazily-compiled validator for just this type (strict mode).
+    validator_strict: OnceLock<Validator>,
 }
 
 /// Parsed schema bodies indexed by `category/type` and by URI. Cheap to clone
@@ -212,6 +216,8 @@ impl SchemaRegistry {
                 parsed,
                 known_fields,
                 optional_fields,
+                validator: OnceLock::new(),
+                validator_strict: OnceLock::new(),
             });
         }
         type_schemas.sort_by(|a, b| (a.category, a.type_name).cmp(&(b.category, b.type_name)));
@@ -300,6 +306,45 @@ impl SchemaRegistry {
         // in that case discard our value and return the winner's. Either way
         // every caller sees the same compiled validator.
         Ok(cell.get_or_init(|| compiled))
+    }
+
+    /// Borrow the cached validator for a single `(category, type)` pair, or
+    /// `None` when the pair is not defined by the spec.
+    ///
+    /// A type schema already pulls in the core schema, so for a known pair
+    /// this accepts and rejects exactly what the master schema does while
+    /// skipping the master's 32-way `if`/`then` dispatch. It is the
+    /// validator [`crate::validate`] uses on its hot path; the master
+    /// validator only handles reports whose pair is missing or unknown.
+    pub fn validator_for(
+        &self,
+        category: &str,
+        type_name: &str,
+        strict: bool,
+    ) -> Result<Option<&Validator>, XarfError> {
+        let Some(entry) = self.find_entry(category, type_name) else {
+            return Ok(None);
+        };
+        let cell = if strict {
+            &entry.validator_strict
+        } else {
+            &entry.validator
+        };
+        if let Some(v) = cell.get() {
+            return Ok(Some(v));
+        }
+        let compiled = if strict {
+            let uri = entry.parsed.get("$id").and_then(Value::as_str);
+            let schema = uri
+                .and_then(|u| self.retriever_strict.documents.get(u))
+                .ok_or_else(|| {
+                    XarfError::Schema(format!("no strict schema for {category}/{type_name}"))
+                })?;
+            self.compile(schema, true)?
+        } else {
+            self.compile(&entry.parsed, false)?
+        };
+        Ok(Some(cell.get_or_init(|| compiled)))
     }
 
     /// Compile a `jsonschema::Validator` for the core schema.
