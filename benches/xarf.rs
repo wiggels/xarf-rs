@@ -443,15 +443,6 @@ fn bench_registry(c: &mut Criterion) {
         });
     });
 
-    // Compiling a fresh master validator on every call models a worst-case
-    // scenario for callers that don't cache. Should remain bounded.
-    group.bench_function("compile_master_validator", |b| {
-        b.iter(|| {
-            let v = xarf::schemas::registry().master_validator(false).unwrap();
-            black_box(v);
-        });
-    });
-
     group.finish();
 }
 
