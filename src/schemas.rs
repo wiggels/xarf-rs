@@ -1,9 +1,13 @@
-//! Embedded XARF v4 JSON schemas and a lazily-compiled validator registry.
+//! The bundled XARF v4 JSON Schemas and the validators compiled from them.
 //!
-//! The schemas in `schemas/v4/` are bundled into the binary via `include_str!`
-//! so consumers of the crate need no I/O. They are parsed once, into
-//! [`serde_json::Value`]s, and then on-demand compiled into
-//! `jsonschema::Validator` instances keyed by `category/type`.
+//! Most callers never need this module; [`crate::validate`] and
+//! [`crate::parse`] use it for them. It is public for tools that want to
+//! look at the schemas themselves: which types exist, which fields a type
+//! defines, what the spec says about them.
+//!
+//! The schemas are embedded with `include_str!` and parsed on first use.
+//! Validators are compiled on demand, one per report type, and cached for
+//! the life of the process.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, OnceLock};
@@ -147,9 +151,8 @@ struct TypeSchemaEntry {
     validator_strict: OnceLock<Validator>,
 }
 
-/// Parsed schema bodies indexed by `category/type` and by URI. Cheap to clone
-/// (it's behind an `Arc`); compilation is on-demand so we only pay for what we
-/// actually validate against.
+/// Every bundled schema, parsed, plus the validators compiled from them so
+/// far. There is one per process; get it from [`registry`].
 #[derive(Debug)]
 pub struct SchemaRegistry {
     core_schema: Value,
@@ -164,10 +167,7 @@ pub struct SchemaRegistry {
     type_schemas: Box<[TypeSchemaEntry]>,
     retriever: StaticRetriever,
     retriever_strict: StaticRetriever,
-    /// Cached compiled master validator (normal mode). Compiled lazily on
-    /// first use; reused for every subsequent `validate()` / `parse()` call.
-    /// Caching shaves ~2ms off every parse on commodity hardware — most of
-    /// the previous wall-clock cost.
+    /// Cached compiled master validator (normal mode).
     master_validator: OnceLock<Validator>,
     /// Cached compiled master validator (strict mode).
     master_validator_strict: OnceLock<Validator>,
@@ -287,12 +287,11 @@ impl SchemaRegistry {
             .map(|i| &self.type_schemas[i])
     }
 
-    /// Borrow the (lazily-compiled, then cached) master validator. The first
-    /// call per `strict` flavour compiles the validator (~2ms on commodity
-    /// hardware); every subsequent call is a pointer dereference.
+    /// Borrow the cached validator for the master schema, which covers every
+    /// type at once. Compiled on the first call for each `strict` setting.
     ///
-    /// The compiled `jsonschema::Validator` is fully thread-safe — concurrent
-    /// `validate()` calls from many tasks share it without contention.
+    /// [`crate::validate`] only uses it for reports whose category/type pair
+    /// is missing or unknown; see [`SchemaRegistry::validator_for`].
     pub fn master_validator(&self, strict: bool) -> Result<&Validator, XarfError> {
         let cell = if strict {
             &self.master_validator_strict
@@ -429,7 +428,25 @@ impl SchemaRegistry {
     }
 }
 
-/// Process-wide schema registry built lazily on first access.
+/// Compile every validator now instead of on first use.
+///
+/// Validators are otherwise compiled the first time a report of their type
+/// is seen, which adds on the order of a millisecond to that one call. Call
+/// this at startup to pay for all of them up front. Calling it again is
+/// free.
+pub fn warm_up() {
+    let reg = registry();
+    for strict in [false, true] {
+        reg.master_validator(strict)
+            .expect("bundled XARF schemas must compile");
+        for entry in reg.type_schemas.iter() {
+            reg.validator_for(entry.category, entry.type_name, strict)
+                .expect("bundled XARF schemas must compile");
+        }
+    }
+}
+
+/// The process-wide schema registry, built on first access.
 pub fn registry() -> &'static SchemaRegistry {
     static REGISTRY: LazyLock<SchemaRegistry> =
         LazyLock::new(|| SchemaRegistry::build().expect("bundled XARF schemas must parse"));
