@@ -205,7 +205,13 @@ fn meta_to_info(meta: &FieldMeta) -> ValidationInfo {
     } else {
         "OPTIONAL"
     };
-    ValidationInfo::new(meta.name.clone(), format!("{prefix}: {}", meta.description))
+    // The schema's own descriptions open with a requirement level too, and
+    // not always the one that applies to this report.
+    let description = ["REQUIRED: ", "RECOMMENDED: ", "OPTIONAL: "]
+        .iter()
+        .find_map(|p| meta.description.strip_prefix(p))
+        .unwrap_or(&meta.description);
+    ValidationInfo::new(meta.name.clone(), format!("{prefix}: {description}"))
 }
 
 /// Just the errors from [`validate`].
