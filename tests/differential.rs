@@ -6,9 +6,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use jsonschema::error::ValidationErrorKind;
 use serde_json::{Value, json};
 use xarf::schemas::registry;
-use xarf::{ValidateOptions, ValidationError, validate};
+use xarf::{Options, ValidationError, validate};
 
 fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).unwrap() {
@@ -38,17 +39,36 @@ fn corpus() -> Vec<(PathBuf, Value)> {
     docs
 }
 
-/// What the master schema alone says, deduplicated the way `validate` does.
+/// Stands in for the category/type pair error, whose wording `validate`
+/// replaces.
+const BAD_PAIR: &str = "<bad category/type pair>";
+
+/// What the master schema alone says, with `field` and duplicates handled
+/// the way `validate` handles them.
 fn master_errors(data: &Value, strict: bool) -> Vec<ValidationError> {
     let validator = registry().master_validator(strict).unwrap();
     let mut out: Vec<ValidationError> = Vec::new();
     for err in validator.iter_errors(data) {
-        let field = err
+        let mut field = err
             .instance_path()
             .as_str()
             .trim_start_matches('/')
             .replace('/', ".");
-        let e = ValidationError::new(field, err.to_string());
+        let mut message = err.to_string();
+        match err.kind() {
+            ValidationErrorKind::Required { property } => {
+                if !field.is_empty() {
+                    field.push('.');
+                }
+                field.push_str(property.as_str().unwrap());
+            }
+            ValidationErrorKind::AnyOf { .. } if field.is_empty() => {
+                field = "type".into();
+                message = BAD_PAIR.into();
+            }
+            _ => {}
+        }
+        let e = ValidationError::new(field, message);
         if !out.contains(&e) {
             out.push(e);
         }
@@ -58,15 +78,17 @@ fn master_errors(data: &Value, strict: bool) -> Vec<ValidationError> {
 
 /// Schema errors only: strict mode appends unknown-field errors after them.
 fn schema_errors(data: &Value, strict: bool) -> Vec<ValidationError> {
-    let opts = ValidateOptions {
-        strict,
-        show_missing_optional: false,
-    };
-    validate(data, opts)
+    validate(data, Options::new().strict(strict))
         .unwrap()
         .errors
         .into_iter()
         .filter(|e| !e.message.starts_with("Unknown field '"))
+        .map(|mut e| {
+            if e.message.contains("is not a valid type for category") {
+                e.message = BAD_PAIR.into();
+            }
+            e
+        })
         .collect()
 }
 

@@ -32,7 +32,7 @@ fn good_connection_ddos() -> serde_json::Value {
 fn valid_ddos_report_passes_validation() {
     let v = good_connection_ddos();
     let result = validate(&v, ValidateOptions::default()).unwrap();
-    assert!(result.valid, "errors: {:?}", result.errors);
+    assert!(result.is_valid(), "errors: {:?}", result.errors);
     assert!(result.errors.is_empty());
 }
 
@@ -41,7 +41,7 @@ fn missing_first_seen_fails_connection_ddos() {
     let mut v = good_connection_ddos();
     v.as_object_mut().unwrap().remove("first_seen");
     let result = validate(&v, ValidateOptions::default()).unwrap();
-    assert!(!result.valid);
+    assert!(!result.is_valid());
     assert!(
         result
             .errors
@@ -55,7 +55,7 @@ fn missing_protocol_fails_connection_ddos() {
     let mut v = good_connection_ddos();
     v.as_object_mut().unwrap().remove("protocol");
     let result = validate(&v, ValidateOptions::default()).unwrap();
-    assert!(!result.valid);
+    assert!(!result.is_valid());
     assert!(result.errors.iter().any(|e| e.message.contains("protocol")));
 }
 
@@ -66,7 +66,7 @@ fn invalid_protocol_enum_fails() {
         .unwrap()
         .insert("protocol".into(), json!("carrier_pigeon"));
     let result = validate(&v, ValidateOptions::default()).unwrap();
-    assert!(!result.valid);
+    assert!(!result.is_valid());
 }
 
 #[test]
@@ -77,7 +77,7 @@ fn evidence_payload_must_be_string() {
         json!([{"content_type": "text/plain", "payload": 12345}]),
     );
     let result = validate(&v, ValidateOptions::default()).unwrap();
-    assert!(!result.valid);
+    assert!(!result.is_valid());
 }
 
 #[test]
@@ -87,7 +87,7 @@ fn xarf_version_must_match_4_x_y_pattern() {
         .unwrap()
         .insert("xarf_version".into(), json!("3.0.0"));
     let result = validate(&v, ValidateOptions::default()).unwrap();
-    assert!(!result.valid);
+    assert!(!result.is_valid());
     assert!(
         result
             .errors
@@ -103,7 +103,7 @@ fn report_id_must_be_uuid_format() {
         .unwrap()
         .insert("report_id".into(), json!("not-a-uuid"));
     let result = validate(&v, ValidateOptions::default()).unwrap();
-    assert!(!result.valid);
+    assert!(!result.is_valid());
 }
 
 #[test]
@@ -113,7 +113,7 @@ fn confidence_must_be_in_range() {
         .unwrap()
         .insert("confidence".into(), json!(2.0));
     let result = validate(&v, ValidateOptions::default()).unwrap();
-    assert!(!result.valid);
+    assert!(!result.is_valid());
 }
 
 #[test]
@@ -123,7 +123,7 @@ fn source_port_must_be_positive() {
         .unwrap()
         .insert("source_port".into(), json!(0));
     let result = validate(&v, ValidateOptions::default()).unwrap();
-    assert!(!result.valid);
+    assert!(!result.is_valid());
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn unknown_category_type_pair_fails_master_schema() {
         .insert("category".into(), json!("messaging"));
     // messaging/ddos is not a valid combination.
     let result = validate(&v, ValidateOptions::default()).unwrap();
-    assert!(!result.valid);
+    assert!(!result.is_valid());
 }
 
 #[test]
@@ -225,9 +225,11 @@ fn valid_for_every_category() {
         }
         let result = validate(&v, ValidateOptions::default()).unwrap();
         assert!(
-            result.valid,
+            result.is_valid(),
             "{}/{} should validate, errors: {:?}",
-            category, type_name, result.errors
+            category,
+            type_name,
+            result.errors
         );
     }
 }
@@ -245,7 +247,7 @@ fn strict_mode_treats_recommended_as_required() {
     .unwrap();
     // good_connection_ddos lacks recommended fields like evidence_source,
     // destination_port, attack_vector → strict mode should flag.
-    assert!(!strict.valid);
+    assert!(!strict.is_valid());
 }
 
 #[test]

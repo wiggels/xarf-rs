@@ -304,8 +304,6 @@ fn snapshot_built_report_with_deterministic_metadata() {
         .tags(vec!["scam:advance_fee", "severity:medium"])
         .add_evidence(evidence)
         .build()
-        .unwrap()
-        .report
         .unwrap();
     assert_json_snapshot!("built_messaging_spam_report", report);
 }

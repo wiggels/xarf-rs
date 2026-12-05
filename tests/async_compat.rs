@@ -165,11 +165,11 @@ async fn runs_inside_spawn_blocking_for_large_batches() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn report_builder_works_from_async_function() {
-    let result = build_report_async().await;
-    assert!(result.errors.is_empty(), "errors: {:?}", result.errors);
+    let report = build_report_async().await;
+    assert_eq!(report.category, "messaging");
 }
 
-async fn build_report_async() -> xarf::ParseResult {
+async fn build_report_async() -> xarf::Report {
     ReportBuilder::new("messaging", "spam", "192.0.2.1")
         .reporter(Contact::new("Acme", "abuse@acme.example", "acme.example"))
         .sender(Contact::new("Acme", "abuse@acme.example", "acme.example"))
@@ -190,7 +190,7 @@ async fn build_report_async() -> xarf::ParseResult {
 async fn validate_callable_from_async_context() {
     let value: serde_json::Value = serde_json::from_str(&sample_messaging_spam_json()).unwrap();
     let result = validate(&value, ValidateOptions::default()).unwrap();
-    assert!(result.valid);
+    assert!(result.is_valid());
 }
 
 // ---------------------------------------------------------------------------

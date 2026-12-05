@@ -3,27 +3,27 @@ source: tests/snapshots.rs
 expression: v4
 ---
 {
-  "xarf_version": "4.2.0",
+  "_internal": {
+    "converted_at": "[timestamp]",
+    "original_report_type": "Phishing"
+  },
+  "category": "content",
+  "evidence_source": "crawler",
+  "legacy_version": "3",
   "report_id": "[uuid]",
-  "timestamp": "2024-01-15T14:30:25Z",
   "reporter": {
-    "org": "Sec",
     "contact": "abuse@sec.example",
-    "domain": "sec.example"
+    "domain": "sec.example",
+    "org": "Sec"
   },
   "sender": {
-    "org": "Sec",
     "contact": "abuse@sec.example",
-    "domain": "sec.example"
+    "domain": "sec.example",
+    "org": "Sec"
   },
   "source_identifier": "https://phish.example/login",
-  "category": "content",
+  "timestamp": "2024-01-15T14:30:25Z",
   "type": "phishing",
-  "legacy_version": "3",
-  "_internal": {
-    "original_report_type": "Phishing",
-    "converted_at": "[timestamp]"
-  },
-  "evidence_source": "crawler",
-  "url": "https://phish.example/login"
+  "url": "https://phish.example/login",
+  "xarf_version": "4.2.0"
 }

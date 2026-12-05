@@ -195,7 +195,7 @@ fn parse_small_spam_under_1ms() {
     let json = small_spam_json();
     let avg = measure(500, || {
         let r = parse(&json).unwrap();
-        std::hint::black_box(r);
+        let _ = std::hint::black_box(r);
     });
     assert_under_budget("parse small_spam", avg, Duration::from_millis(1));
 }
@@ -205,7 +205,7 @@ fn parse_large_spam_under_5ms() {
     let json = large_spam_json();
     let avg = measure(100, || {
         let r = parse(&json).unwrap();
-        std::hint::black_box(r);
+        let _ = std::hint::black_box(r);
     });
     assert_under_budget("parse large_spam (40KB)", avg, Duration::from_millis(5));
 }
@@ -222,7 +222,7 @@ fn parse_strict_mode_under_1ms() {
             },
         )
         .unwrap();
-        std::hint::black_box(r);
+        let _ = std::hint::black_box(r);
     });
     assert_under_budget("parse strict", avg, Duration::from_millis(1));
 }
@@ -236,7 +236,7 @@ fn validate_small_spam_under_500us() {
     let value: Value = serde_json::from_str(&small_spam_json()).unwrap();
     let avg = measure(500, || {
         let r = validate(&value, ValidateOptions::default()).unwrap();
-        std::hint::black_box(r);
+        let _ = std::hint::black_box(r);
     });
     assert_under_budget("validate small_spam", avg, Duration::from_micros(500));
 }
@@ -265,7 +265,7 @@ fn convert_v3_to_v4_under_500us() {
     let avg = measure(500, || {
         let mut warnings = Vec::new();
         let r = convert_v3_to_v4(value.clone(), &mut warnings).unwrap();
-        std::hint::black_box(r);
+        let _ = std::hint::black_box(r);
     });
     assert_under_budget("convert_v3_to_v4", avg, Duration::from_micros(500));
 }
@@ -275,7 +275,7 @@ fn parse_v3_full_pipeline_under_5ms() {
     let json = v3_spam_json();
     let avg = measure(100, || {
         let r = parse(&json).unwrap();
-        std::hint::black_box(r);
+        let _ = std::hint::black_box(r);
     });
     assert_under_budget("parse v3 → v4 full", avg, Duration::from_millis(5));
 }
@@ -339,7 +339,7 @@ fn builder_minimal_spam_under_1ms() {
             .extra("smtp_from", json!("spam@bad.example"))
             .build()
             .unwrap();
-        std::hint::black_box(r);
+        let _ = std::hint::black_box(r);
     });
     assert_under_budget("builder minimal_spam", avg, Duration::from_millis(1));
 }
@@ -376,11 +376,11 @@ fn registry_known_combination_under_2us() {
 fn meets_spec_throughput_target_of_1000_reports_per_second() {
     let json = small_spam_json();
     let iters = 1000u32;
-    parse(&json).unwrap(); // warmup
+    let _ = parse(&json).unwrap(); // warmup
     let start = Instant::now();
     for _ in 0..iters {
         let r = parse(&json).unwrap();
-        std::hint::black_box(r);
+        let _ = std::hint::black_box(r);
     }
     let elapsed = start.elapsed();
     let rps = iters as f64 / elapsed.as_secs_f64();

@@ -116,12 +116,15 @@ impl Retrieve for StaticRetriever {
     }
 }
 
-/// Description + recommendation flag for one field, surfaced by
-/// `show_missing_optional` validation.
-#[derive(Debug, Clone)]
+/// What the schema says about one optional field. Feeds the `info` list
+/// produced under [`crate::Options::show_missing_optional`].
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FieldMeta {
+    /// JSON property name.
     pub name: String,
+    /// The schema's description of the field.
     pub description: String,
+    /// Whether the schema marks the field `x-recommended`.
     pub recommended: bool,
 }
 
@@ -136,7 +139,7 @@ struct TypeSchemaEntry {
     /// known-field membership tests during validation.
     known_fields: Box<[String]>,
     /// Optional (i.e. non-required, non-core) fields with description +
-    /// recommendation flag, in schema-declaration order.
+    /// recommendation flag, sorted by name.
     optional_fields: Box<[FieldMeta]>,
     /// Lazily-compiled validator for just this type (normal mode).
     validator: OnceLock<Validator>,
@@ -152,7 +155,7 @@ pub struct SchemaRegistry {
     core_schema: Value,
     master_schema: Value,
     master_schema_strict: Value,
-    /// Property names of the core schema (`xarf_version`, etc), in iteration order.
+    /// Property names of the core schema (`xarf_version`, etc), sorted.
     core_property_names: Box<[String]>,
     /// Required-field names of the core schema.
     core_required: Box<[String]>,
@@ -179,11 +182,13 @@ impl SchemaRegistry {
         let content_base: Value = serde_json::from_str(CONTENT_BASE_JSON)
             .map_err(|e| XarfError::Schema(format!("content-base parse: {e}")))?;
 
-        let core_property_names: Box<[String]> = core_schema
+        let mut core_property_names: Vec<String> = core_schema
             .get("properties")
             .and_then(Value::as_object)
             .map(|o| o.keys().cloned().collect())
             .unwrap_or_default();
+        core_property_names.sort();
+        let core_property_names = core_property_names.into_boxed_slice();
         let core_required: Box<[String]> = core_schema
             .get("required")
             .and_then(Value::as_array)
@@ -401,14 +406,14 @@ impl SchemaRegistry {
     }
 
     /// Optional/recommended fields declared by the type schema for
-    /// `(category, type)` with description + recommendation flag, in
-    /// schema-declaration order.
+    /// `(category, type)` with description + recommendation flag, sorted by
+    /// name.
     pub fn type_optional_fields(&self, category: &str, type_name: &str) -> Option<&[FieldMeta]> {
         self.find_entry(category, type_name)
             .map(|e| e.optional_fields.as_ref())
     }
 
-    /// Core schema property names, in iteration order.
+    /// Core schema property names, sorted.
     pub fn core_property_names_slice(&self) -> &[String] {
         &self.core_property_names
     }
@@ -608,6 +613,9 @@ fn build_optional_fields(schema: &Value, content_base: &Value) -> Box<[FieldMeta
     let mut out: Vec<FieldMeta> = Vec::new();
     let mut seen: BTreeSet<String> = BTreeSet::new();
     collect_type_optional(schema, content_base, &BTreeSet::new(), &mut out, &mut seen);
+    // Sorted so the order does not depend on whether some other crate in the
+    // build turned on serde_json's `preserve_order`.
+    out.sort_by(|a, b| a.name.cmp(&b.name));
     out.into_boxed_slice()
 }
 

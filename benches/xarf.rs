@@ -170,7 +170,7 @@ fn bench_parse(c: &mut Criterion) {
     group.bench_function("small_spam_str", |b| {
         b.iter(|| {
             let r = parse(black_box(&small)).unwrap();
-            black_box(r);
+            let _ = black_box(r);
         });
     });
 
@@ -179,7 +179,7 @@ fn bench_parse(c: &mut Criterion) {
     group.bench_function("ddos_str", |b| {
         b.iter(|| {
             let r = parse(black_box(&ddos)).unwrap();
-            black_box(r);
+            let _ = black_box(r);
         });
     });
 
@@ -188,7 +188,7 @@ fn bench_parse(c: &mut Criterion) {
     group.bench_function("large_spam_str", |b| {
         b.iter(|| {
             let r = parse(black_box(&large)).unwrap();
-            black_box(r);
+            let _ = black_box(r);
         });
     });
 
@@ -201,7 +201,7 @@ fn bench_parse(c: &mut Criterion) {
             || small_value.clone(),
             |v| {
                 let r = parse_value(v, ParseOptions::default()).unwrap();
-                black_box(r);
+                let _ = black_box(r);
             },
             BatchSize::SmallInput,
         );
@@ -219,7 +219,7 @@ fn bench_parse(c: &mut Criterion) {
                 },
             )
             .unwrap();
-            black_box(r);
+            let _ = black_box(r);
         });
     });
 
@@ -235,7 +235,7 @@ fn bench_parse(c: &mut Criterion) {
                 },
             )
             .unwrap();
-            black_box(r);
+            let _ = black_box(r);
         });
     });
 
@@ -253,7 +253,7 @@ fn bench_validate(c: &mut Criterion) {
     group.bench_function("small_spam_normal", |b| {
         b.iter(|| {
             let r = validate(black_box(&small_value), ValidateOptions::default()).unwrap();
-            black_box(r);
+            let _ = black_box(r);
         });
     });
     group.bench_function("small_spam_strict", |b| {
@@ -266,7 +266,7 @@ fn bench_validate(c: &mut Criterion) {
                 },
             )
             .unwrap();
-            black_box(r);
+            let _ = black_box(r);
         });
     });
 
@@ -274,7 +274,7 @@ fn bench_validate(c: &mut Criterion) {
     group.bench_function("ddos_normal", |b| {
         b.iter(|| {
             let r = validate(black_box(&ddos_value), ValidateOptions::default()).unwrap();
-            black_box(r);
+            let _ = black_box(r);
         });
     });
 
@@ -304,7 +304,7 @@ fn bench_generate(c: &mut Criterion) {
             .extra("smtp_from", json!("spam@bad.example"))
             .build()
             .unwrap();
-            black_box(r);
+            let _ = black_box(r);
         });
     });
 
@@ -330,7 +330,7 @@ fn bench_generate(c: &mut Criterion) {
                 .add_evidence(ev)
                 .build()
                 .unwrap();
-            black_box(r);
+            let _ = black_box(r);
         });
     });
 
@@ -401,7 +401,7 @@ fn bench_v3(c: &mut Criterion) {
             || (value.clone(), Vec::<String>::new()),
             |(v, mut warnings)| {
                 let r = convert_v3_to_v4(v, &mut warnings).unwrap();
-                black_box(r);
+                let _ = black_box(r);
             },
             BatchSize::SmallInput,
         );
@@ -413,7 +413,7 @@ fn bench_v3(c: &mut Criterion) {
     group.bench_function("parse_v3_full_pipeline", |b| {
         b.iter(|| {
             let r = parse(black_box(&raw)).unwrap();
-            black_box(r);
+            let _ = black_box(r);
         });
     });
 

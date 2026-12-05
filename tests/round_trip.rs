@@ -64,7 +64,7 @@ fn mutate_then_reserialize_preserves_changes() {
 
 #[test]
 fn build_then_reparse_produces_identical_typed_report() {
-    let result = ReportBuilder::new("messaging", "spam", "192.0.2.1")
+    let report = ReportBuilder::new("messaging", "spam", "192.0.2.1")
         .reporter(xarf::Contact::new(
             "Acme",
             "abuse@acme.example",
@@ -81,8 +81,6 @@ fn build_then_reparse_produces_identical_typed_report() {
         .extra("subject", json!("Cheap meds!"))
         .build()
         .unwrap();
-    assert!(result.errors.is_empty());
-    let report = result.report.unwrap();
 
     let serialised = serde_json::to_string(&report).unwrap();
     let reparsed = parse(&serialised).unwrap().report.unwrap();

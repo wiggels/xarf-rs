@@ -40,21 +40,18 @@
 //!   entry points.
 //! - [`v3_compat`] — automatic XARF v3 → v4 conversion.
 
-#![doc(html_root_url = "https://docs.rs/xarf-rs/0.1.2")]
-#![warn(missing_debug_implementations)]
+#![forbid(unsafe_code)]
+#![warn(missing_docs, missing_debug_implementations)]
 
 pub mod error;
 pub mod generator;
 mod hex;
 pub mod model;
+mod options;
 pub mod parser;
 pub mod schemas;
 pub mod v3_compat;
 pub mod validator;
-
-// ---------------------------------------------------------------------------
-// Public re-exports — the convenience API.
-// ---------------------------------------------------------------------------
 
 pub use error::{Result, ValidationError, ValidationInfo, ValidationWarning, XarfError};
 pub use generator::{
@@ -62,6 +59,7 @@ pub use generator::{
     create_evidence, create_evidence_with_options, create_report,
 };
 pub use model::{Category, Contact, Evidence, Report};
+pub use options::Options;
 pub use parser::{ParseOptions, ParseResult, parse, parse_value, parse_with_options};
 pub use v3_compat::{convert_v3_to_v4, deprecation_warning, is_v3_report};
 pub use validator::{ValidateOptions, ValidationResult, quick_errors, validate};
