@@ -7,6 +7,8 @@ description = "XARF v4 (eXtended Abuse Reporting Format) parser, validator, and 
 license = "MIT"
 repository = "https://github.com/wiggels/xarf-rs"
 readme = "README.md"
+documentation = "https://docs.rs/xarf-rs"
+exclude = [".github/", "deny.toml", "release-plz.toml"]
 keywords = ["xarf", "abuse", "security", "reporting", "spam"]
 categories = ["parsing", "encoding"]
 
