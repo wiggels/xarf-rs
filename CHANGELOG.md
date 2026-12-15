@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1](https://github.com/wiggels/xarf-rs/compare/v0.2.0...v0.2.1) - 2026-12-15
+
+### Dependencies
+
+- Chore(deps)(deps): bump the cargo-patch-and-minor group across 1 directory with 5 updates
+- Chore(deps)(deps): bump base64 from 0.22.1 to 0.23.1
+- Chore(deps)(deps): bump jsonschema from 0.46.4 to 0.49.4
+
 ## [0.2.0](https://github.com/wiggels/xarf-rs/compare/v0.1.4...v0.2.0) - 2026-12-05
 
 See "Upgrading from 0.1" in the README. 0.1.5 was tagged in the changelog but
